@@ -1,0 +1,1862 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Candy Legend</title>
+
+<style>
+/* ===========================================================================================
+   1. ROOT VARIABLES & DESIGN TOKENS
+=========================================================================================== */
+:root{
+  --bg-a:#2b140a;
+  --bg-b:#4a2211;
+  --bg-c:#6a2d14;
+  --panel-bg: rgba(22, 10, 5, 0.88);
+  --panel-border: rgba(255,214,170,0.22);
+  --text-light:#fff3e8;
+  --text-dim:#e8c9ad;
+  --accent:#ffb347;
+  --accent-2:#ff7043;
+  --gold:#ffd700;
+  --board-bg-a: rgba(30, 12, 5, 0.45);
+  --board-bg-b: rgba(20, 8, 3, 0.55);
+  --cell-size: 52px;
+  --radius-lg: 20px;
+  --radius-md: 12px;
+}
+
+*{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none; }
+html,body{
+  margin:0; padding:0; width:100%; height:100%;
+  overflow:hidden; overscroll-behavior:none;
+  font-family:'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+  background:#120703; color:var(--text-light);
+  touch-action:none;
+}
+
+/* Original Clean Image Background */
+#bg{
+  position:fixed; inset:0; z-index:0;
+  background: url('csky.jpg') center center / cover no-repeat;
+  filter: brightness(0.75) contrast(1.05);
+}
+
+/* Screen Management */
+.screen{ position:absolute; inset:0; z-index:2; display:none; flex-direction:column; align-items:center; }
+.screen.active{ display:flex; }
+
+/* ===========================================================================================
+   2. MAP VIEW & SCROLLABLE REGIONS
+=========================================================================================== */
+#mapContainer{
+  width:100%; max-width:520px; flex:1; overflow-y:auto; overflow-x:hidden;
+  padding:0; display:flex; flex-direction:column-reverse; align-items:stretch;
+  scroll-behavior:smooth; position:relative;
+}
+
+/* Floating Bottom-Left Daily Rewards Button */
+#mapDailyBtn{
+  position:fixed; bottom:20px; left:20px; z-index:50;
+  margin:0; width:auto; padding:10px 18px; font-size:13px; font-weight:800;
+  box-shadow:0 6px 16px rgba(0,0,0,0.6); border:1px solid var(--panel-border);
+}
+
+/* Map Section Backgrounds (Green & Chocoworld) */
+.map-region-section{
+  width:100%; display:flex; flex-direction:column-reverse; align-items:center;
+  gap:24px; padding:40px 20px; position:relative;
+  background-size: cover; background-position: center; background-repeat: no-repeat;
+  box-shadow: inset 0 0 30px rgba(0,0,0,0.5);
+}
+.map-region-section.bg-green{ background-image: url('green.jpg'); }
+.map-region-section.bg-chocoworld{ background-image: url('chocoworld.jpg'); }
+
+/* Bridge Section (Separator - Image ONLY) */
+.map-bridge-section{
+  width:100%; height:160px; flex-shrink:0;
+  background: url('bridge.jpg') center center / cover no-repeat;
+  display:flex; align-items:center; justify-content:center;
+  box-shadow: inset 0 0 25px rgba(0,0,0,0.7);
+  position:relative; z-index:2;
+  border-top: 3px solid rgba(255,214,170,0.3);
+  border-bottom: 3px solid rgba(255,214,170,0.3);
+}
+
+/* Zigzag Level Nodes & Stars */
+.map-level-node{
+  width:64px; height:64px; border-radius:50%;
+  background:linear-gradient(145deg, #3d1c0e, #1a0a04);
+  border:3px solid #5a2e1b; display:flex; flex-direction:column;
+  align-items:center; justify-content:center;
+  font-weight:900; font-size:18px; color:var(--text-dim);
+  box-shadow:0 6px 14px rgba(0,0,0,0.6); cursor:pointer; position:relative;
+  transition:transform 0.15s, border-color 0.15s;
+  will-change: transform;
+}
+.map-level-node.unlocked{
+  background:linear-gradient(145deg, var(--accent), var(--accent-2));
+  border-color:#fff; color:#fff;
+}
+.map-level-node.locked{
+  opacity: 0.65; cursor: not-allowed; border-color: #4a2817; color: #8d5c41;
+}
+.map-level-node.current{ border-color:var(--gold); box-shadow:0 0 16px var(--gold); }
+
+.map-level-node .stars-mini{
+  position:absolute; bottom:-12px;
+  font-size:14px; font-weight:bold;
+  color:#ffea00; letter-spacing:1px;
+  text-shadow: 0 0 6px #ffea00, 0 1px 3px #000;
+  z-index: 5;
+}
+
+/* ===========================================================================================
+   3. GAME BOARD SCREEN & HUD
+=========================================================================================== */
+#gameApp{ width:100%; height:100%; max-width:520px; display:flex; flex-direction:column; padding:8px; gap:8px; position:relative; }
+
+#menuGameBtn{
+  position:absolute; top:12px; right:12px; z-index:25;
+  background:rgba(0,0,0,0.6); border:1px solid var(--panel-border);
+  color:#fff; border-radius:50%; width:32px; height:32px; font-size:16px;
+  font-weight:bold; cursor:pointer; display:flex; align-items:center; justify-content:center;
+  transition:transform 0.1s, background 0.15s;
+}
+#menuGameBtn:active{ transform:scale(0.9); background:var(--accent-2); }
+
+#gameHeader{
+  display:grid; grid-template-columns:1fr 1.2fr 1fr; gap:6px;
+  background:var(--panel-bg); border:1px solid var(--panel-border);
+  border-radius:var(--radius-md); padding:8px 12px; padding-right:40px;
+}
+.hud-box{ display:flex; flex-direction:column; align-items:center; justify-content:center; }
+.hud-lbl{ font-size:10px; text-transform:uppercase; color:var(--text-dim); letter-spacing:1px; }
+.hud-val{ font-size:20px; font-weight:800; }
+
+#objectivesBar{
+  display:flex; gap:12px; justify-content:center; align-items:center;
+  background:rgba(0,0,0,0.45); border-radius:10px; padding:6px 12px; min-height:44px;
+}
+.obj-item{ display:flex; align-items:center; gap:6px; font-weight:800; font-size:15px; }
+.obj-icon{
+  width:26px; height:26px; border-radius:6px; display:inline-block;
+  position:relative; top:auto; left:auto; margin:0;
+}
+.obj-icon .choc-body{ width:100%; height:100%; border-radius:6px; }
+
+/* Score Progress Bar */
+#scoreProgressWrap{ width:100%; height:10px; background:rgba(0,0,0,0.4); border-radius:5px; overflow:hidden; position:relative; }
+#scoreProgressBar{ width:0%; height:100%; background:linear-gradient(90deg, var(--accent), var(--gold)); transition:width 0.3s; }
+
+/* Semi-Transparent Grid Board Container */
+#boardWrap{
+  position:relative; width:100%; aspect-ratio:1/1;
+  background:linear-gradient(155deg, var(--board-bg-a), var(--board-bg-b));
+  border:1px solid var(--panel-border);
+  border-radius:var(--radius-lg); padding:8px;
+  box-shadow:0 8px 24px rgba(0,0,0,0.5);
+  display:flex; align-items:center; justify-content:center;
+}
+#board{ position:relative; width:100%; height:100%; }
+
+/* Grid Cells */
+.cell-bg{ position:absolute; border-radius:8px; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.12); }
+.cell-bg.hole{ opacity:0; pointer-events:none; }
+
+/* ===========================================================================================
+   4. TILES, CHOCOLATE PNG IMAGES, SMASH & SUPERBOOST
+=========================================================================================== */
+.tile{
+  position:absolute; top:0; left:0; display:flex; align-items:center; justify-content:center;
+  will-change:transform, opacity; transition:transform 0.22s cubic-bezier(.34,1.3,.64,1), opacity 0.15s;
+  z-index:2; cursor:grab;
+}
+.tile.no-anim{ transition:none !important; }
+.tile.dragging{ z-index:10; transition:none !important; cursor:grabbing; filter:brightness(1.15); }
+
+.choc-body{
+  position:relative; width:90%; height:90%; border-radius:10px;
+  background-position: center; background-repeat: no-repeat; background-size: contain;
+  filter: drop-shadow(0 3px 4px rgba(0,0,0,0.5));
+}
+.tile.selected .choc-body{ filter: drop-shadow(0 0 8px var(--gold)); transform:scale(0.95); }
+
+/* 6 Normal Chocolates PNG Images */
+.choc-milk .choc-body{ background-image: url('chocolate.png'); }
+.choc-white .choc-body{ background-image: url('white.png'); }
+.choc-straw .choc-body{ background-image: url('pink.png'); }
+.choc-mint .choc-body{ background-image: url('green.png'); }
+.choc-orange .choc-body{ background-image: url('orange.png'); }
+.choc-berry .choc-body{ background-image: url('purple.png'); }
+
+/* Smash Boosters PNG Images Overrides */
+.tile.wrapped.choc-milk .choc-body{ background-image: url('chocolatesmash.png'); }
+.tile.wrapped.choc-white .choc-body{ background-image: url('whitesmash.png'); }
+.tile.wrapped.choc-straw .choc-body{ background-image: url('pinksmash.png'); }
+.tile.wrapped.choc-mint .choc-body{ background-image: url('greensmash.png'); }
+.tile.wrapped.choc-orange .choc-body{ background-image: url('orangesmash.png'); }
+.tile.wrapped.choc-berry .choc-body{ background-image: url('purplesmash.png'); }
+
+/* Super Booster Image */
+.tile.color-bomb .choc-body{
+  background-image: url('superboost.png');
+  background-position: center; background-repeat: no-repeat; background-size: contain;
+  filter: drop-shadow(0 0 10px var(--gold));
+}
+
+/* Striped Specials Overlay */
+.tile.striped-h .choc-body::before{ content:""; position:absolute; inset:35% 0; background:#fff; border-radius:4px; box-shadow:0 0 6px #fff; }
+.tile.striped-v .choc-body::before{ content:""; position:absolute; inset:0 35%; background:#fff; border-radius:4px; box-shadow:0 0 6px #fff; }
+
+/* Obstacles PNG Images */
+.tile.obstacle-wall-2 .choc-body{ background-image: url('wall.png'); border-radius:6px; }
+.tile.obstacle-wall-1 .choc-body{ background-image: url('crackwall.png'); border-radius:6px; }
+.tile.obstacle-ice .choc-body{ background-image: url('ice.png'); border-radius:6px; opacity:0.95; }
+.tile.obstacle-block .choc-body{ background-image: url('block.png'); border-radius:6px; }
+
+/* Ingredients */
+.tile.ingredient .choc-body{ background-image:none; background:radial-gradient(circle, #ffd700, #b8860b); border-radius:50%; border:2px solid #fff; }
+.tile.ingredient .choc-body::after{ content:"🍒"; font-size:18px; }
+
+/* Chains overlay */
+.tile.chained::after{ content:"⛓️"; position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:20px; z-index:3; }
+
+/* Match Animation */
+.tile.matched .choc-body{ animation:popOut 0.25s forwards; }
+@keyframes popOut{ 50%{ transform:scale(1.2); filter:brightness(1.5); } 100%{ transform:scale(0); opacity:0; } }
+
+/* ===========================================================================================
+   5. BOOSTERS PANEL
+=========================================================================================== */
+#boosterBar{ display:flex; gap:6px; justify-content:space-between; width:100%; padding:4px 0; }
+.booster-btn{
+  flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  background:var(--panel-bg); border:1px solid var(--panel-border); border-radius:var(--radius-md);
+  padding:6px 2px; cursor:pointer; position:relative; transition:transform 0.1s, background 0.15s;
+}
+.booster-btn:active{ transform:scale(0.92); }
+.booster-btn.active{ background:var(--accent-2); border-color:#fff; }
+
+.booster-img-wrap{
+  position:relative; width:26px; height:26px; display:flex; align-items:center; justify-content:center;
+}
+.booster-img-wrap img{ width:100%; height:100%; object-fit:contain; }
+.booster-line-h{ position:absolute; inset:38% 0; background:#fff; border-radius:2px; box-shadow:0 0 4px #fff; }
+.booster-line-v{ position:absolute; inset:0 38%; background:#fff; border-radius:2px; box-shadow:0 0 4px #fff; }
+
+.booster-count{ position:absolute; top:-4px; right:-4px; background:var(--gold); color:#000; font-size:10px; font-weight:900; border-radius:10px; padding:1px 5px; }
+.booster-label{ font-size:9px; color:var(--text-dim); margin-top:2px; font-weight:700; }
+
+/* ===========================================================================================
+   6. MODALS & LOADING UI
+=========================================================================================== */
+.modal-overlay{
+  position:fixed; inset:0; z-index:100; background:rgba(10,5,3,0.85);
+  display:flex; align-items:center; justify-content:center; opacity:0; pointer-events:none; transition:opacity 0.25s;
+}
+.modal-overlay.show{ opacity:1; pointer-events:all; }
+.modal-card{
+  width:min(88vw, 360px); background:linear-gradient(160deg, #3d1c0e, #1a0a04);
+  border:1px solid var(--panel-border); border-radius:var(--radius-lg); padding:24px;
+  text-align:center; box-shadow:0 12px 36px rgba(0,0,0,0.8); transform:scale(0.85); transition:transform 0.25s;
+}
+.modal-overlay.show .modal-card{ transform:scale(1); }
+
+.btn{
+  border:none; border-radius:999px; padding:12px 24px; font-weight:800; font-size:14px;
+  color:#fff; cursor:pointer; background:linear-gradient(135deg, var(--accent), var(--accent-2));
+  box-shadow:0 4px 12px rgba(255,112,67,0.4); transition:transform 0.1s; margin-top:12px; width:100%;
+}
+.btn:active{ transform:scale(0.95); }
+.btn.secondary{ background:rgba(255,255,255,0.1); border:1px solid var(--panel-border); box-shadow:none; }
+
+.star-row{
+  font-size:38px; margin:14px 0; display:flex; justify-content:center; gap:10px;
+}
+.star-yellow{
+  color:#ffea00; text-shadow:0 0 12px #ffea00, 0 0 24px #ffd700, 0 2px 4px rgba(0,0,0,0.8);
+  transform:scale(1.1); display:inline-block;
+}
+
+@keyframes pulseGlow{ 0%{ box-shadow: 0 0 10px var(--gold); } 100%{ box-shadow: 0 0 24px var(--gold); } }
+</style>
+</head>
+<body>
+
+<div id="bg"></div>
+
+<!-- LOADING SCREEN (DOWN-SIDE TRANSPARENT CONTAINER WITH RIGHT % VALUE) -->
+<div id="loadingScreen" class="screen active" style="z-index:200; justify-content:flex-end; padding-bottom:50px; background: url('loading.png') center center / cover no-repeat;">
+  <div style="text-align:center; width: min(88vw, 360px); background:transparent; border:none; padding:0;">
+    
+    <!-- Horizontal Bar & Right % Value -->
+    <div style="display:flex; align-items:center; gap:12px; width:100%;">
+      <div style="flex:1; height:14px; background:rgba(0,0,0,0.6); border:1px solid var(--panel-border); border-radius:10px; padding:2px; overflow:hidden;">
+        <div id="loadingBar" style="width:0%; height:100%; background:linear-gradient(90deg, var(--accent), var(--gold)); border-radius:8px; transition:width 0.1s linear;"></div>
+      </div>
+      <div id="loadingPercent" style="font-weight:900; font-size:16px; color:#fff; min-width:42px; text-align:right;">0%</div>
+    </div>
+
+    <button class="btn" id="startAppBtn" style="display:none; margin-top:16px; width:100%; animation: pulseGlow 1.2s infinite alternate;">TAP TO START</button>
+  </div>
+</div>
+
+<!-- MAP SCREEN -->
+<div id="mapScreen" class="screen">
+  <div id="mapContainer"></div>
+  <!-- Floating Bottom-Left Daily Rewards Button -->
+  <button class="btn" id="mapDailyBtn">🎁 Daily Gifts</button>
+</div>
+
+<!-- GAME SCREEN -->
+<div id="gameScreen" class="screen">
+  <div id="gameApp">
+    <button id="menuGameBtn" title="Menu">⚙️</button>
+    <div id="gameHeader">
+      <div class="hud-box"><span class="hud-lbl">Level</span><span class="hud-val" id="levelVal">1</span></div>
+      <div class="hud-box"><span class="hud-lbl">Moves</span><span class="hud-val" id="movesVal" style="color:var(--accent);">25</span></div>
+      <div class="hud-box"><span class="hud-lbl">Score</span><span class="hud-val" id="scoreVal">0</span></div>
+    </div>
+
+    <!-- Objectives Bar -->
+    <div id="objectivesBar"></div>
+
+    <!-- Score Progress Bar -->
+    <div id="scoreProgressWrap"><div id="scoreProgressBar"></div></div>
+
+    <!-- Board -->
+    <div id="boardWrap"><div id="board"></div></div>
+
+    <!-- Boosters Bar (4 Helplines) -->
+    <div id="boosterBar">
+      <div class="booster-btn" data-b="hammer">
+        <div class="booster-img-wrap"><img src="orangesmash.png" alt="Smash"></div>
+        <span class="booster-count" id="b-hammer-c">0</span>
+        <span class="booster-label">3x3 Smash</span>
+      </div>
+      <div class="booster-btn" data-b="row">
+        <div class="booster-img-wrap">
+          <img src="pink.png" alt="Row">
+          <div class="booster-line-h"></div>
+        </div>
+        <span class="booster-count" id="b-row-c">0</span>
+        <span class="booster-label">Row Clear</span>
+      </div>
+      <div class="booster-btn" data-b="col">
+        <div class="booster-img-wrap">
+          <img src="purple.png" alt="Col">
+          <div class="booster-line-v"></div>
+        </div>
+        <span class="booster-count" id="b-col-c">0</span>
+        <span class="booster-label">Col Clear</span>
+      </div>
+      <div class="booster-btn" data-b="super">
+        <div class="booster-img-wrap"><img src="superboost.png" alt="Super"></div>
+        <span class="booster-count" id="b-super-c">0</span>
+        <span class="booster-label">Super</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- LEVEL PREVIEW MODAL (MAP) -->
+<div class="modal-overlay" id="startModal">
+  <div class="modal-card">
+    <h2 id="startLevelTitle">Level 1</h2>
+    <div id="startMissionBox" style="background:rgba(255,215,0,0.12); border:1px solid var(--gold); border-radius:12px; padding:12px; margin:14px 0; color:var(--gold); font-size:14px; font-weight:800; line-height:1.4; text-shadow:0 1px 3px rgba(0,0,0,0.8);"></div>
+    <p style="color:var(--text-dim); font-size:12px; text-transform:uppercase; letter-spacing:1px; margin-bottom:6px;">Objectives:</p>
+    <div id="startObjectives" style="display:flex; justify-content:center; gap:12px; margin-bottom:14px;"></div>
+    <button class="btn" id="playLevelBtn">PLAY</button>
+    <button class="btn secondary" id="closeStartBtn">Back to Map</button>
+  </div>
+</div>
+
+<!-- IN-GAME MISSION POPUP MODAL -->
+<div class="modal-overlay" id="inGameMissionModal">
+  <div class="modal-card">
+    <h2 id="inGameLevelTitle">Level 1</h2>
+    <div id="inGameMissionBox" style="background:rgba(255,215,0,0.15); border:1px solid var(--gold); border-radius:12px; padding:14px; margin:16px 0; color:var(--gold); font-size:15px; font-weight:800; line-height:1.4; text-shadow:0 1px 3px rgba(0,0,0,0.8);"></div>
+    <p style="color:var(--text-dim); font-size:12px; text-transform:uppercase; letter-spacing:1px; margin-bottom:6px;">Target Objectives:</p>
+    <div id="inGameObjectives" style="display:flex; justify-content:center; gap:12px; margin-bottom:16px;"></div>
+    <button class="btn" id="startInGameBtn">OKAY</button>
+  </div>
+</div>
+
+<!-- GAME MENU / PAUSE SETTINGS MODAL -->
+<div class="modal-overlay" id="pauseModal">
+  <div class="modal-card">
+    <h2>GAME MENU</h2>
+    <div style="display:flex; flex-direction:column; gap:10px; margin:18px 0; text-align:left;">
+      <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(0,0,0,0.35); padding:10px 14px; border-radius:10px; border:1px solid var(--panel-border);">
+        <span style="font-weight:700; font-size:14px;">🎵 Music</span>
+        <button class="btn" id="toggleMusicBtn" style="margin:0; width:auto; padding:6px 16px; font-size:12px;">ON</button>
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(0,0,0,0.35); padding:10px 14px; border-radius:10px; border:1px solid var(--panel-border);">
+        <span style="font-weight:700; font-size:14px;">🔊 Sound Effects</span>
+        <button class="btn" id="toggleSoundBtn" style="margin:0; width:auto; padding:6px 16px; font-size:12px;">ON</button>
+      </div>
+    </div>
+    <div style="display:flex; gap:10px;">
+      <button class="btn secondary" id="menuExitBtn" style="flex:1; margin:0;">[» Exit</button>
+      <button class="btn" id="resumeGameBtn" style="flex:1.2; margin:0;">Resume</button>
+    </div>
+  </div>
+</div>
+
+<!-- EXIT CONFIRMATION MODAL -->
+<div class="modal-overlay" id="exitModal">
+  <div class="modal-card">
+    <h2>Exit Level?</h2>
+    <p style="color:var(--text-dim); margin:14px 0;">Are you sure you want to exit? Progress in this level will be lost.</p>
+    <button class="btn" id="confirmExitBtn">YES, EXIT</button>
+    <button class="btn secondary" id="cancelExitBtn">CANCEL</button>
+  </div>
+</div>
+
+<!-- WIN MODAL -->
+<div class="modal-overlay" id="winModal">
+  <div class="modal-card">
+    <h2 style="color:var(--gold);">LEVEL COMPLETE!</h2>
+    <div class="star-row" id="winStars"></div>
+    <p>Score: <b id="winScore">0</b></p>
+    <p style="color:var(--gold);">+<span id="winCoins">0</span> Coins</p>
+    <button class="btn" id="nextLevelBtn">NEXT LEVEL</button>
+  </div>
+</div>
+
+<!-- LOSE MODAL -->
+<div class="modal-overlay" id="loseModal">
+  <div class="modal-card">
+    <h2 style="color:var(--accent-2);">OUT OF MOVES!</h2>
+    <p style="color:var(--text-dim); margin-bottom:16px;">You missed the objectives.</p>
+    <button class="btn" id="retryBtn">RETRY</button>
+    <button class="btn secondary" id="quitBtn">QUIT TO MAP</button>
+  </div>
+</div>
+
+<!-- DAILY REWARD MODAL -->
+<div class="modal-overlay" id="dailyModal">
+  <div class="modal-card">
+    <h2>Daily Gift</h2>
+    <p style="color:var(--text-dim); margin-bottom:8px;">Claim your daily free boosters!</p>
+    
+    <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin:16px 0; background:rgba(0,0,0,0.35); padding:12px 8px; border-radius:12px; border:1px solid var(--panel-border);">
+      <div style="display:flex; flex-direction:column; align-items:center;">
+        <img src="orangesmash.png" style="width:32px; height:32px; object-fit:contain;">
+        <span style="font-weight:800; font-size:12px; margin-top:4px; color:var(--gold);">x2</span>
+      </div>
+      <div style="display:flex; flex-direction:column; align-items:center;">
+        <div style="position:relative; width:32px; height:32px;">
+          <img src="pink.png" style="width:100%; height:100%; object-fit:contain;">
+          <div style="position:absolute; inset:38% 0; background:#fff; border-radius:2px; box-shadow:0 0 4px #fff;"></div>
+        </div>
+        <span style="font-weight:800; font-size:12px; margin-top:4px; color:var(--gold);">x2</span>
+      </div>
+      <div style="display:flex; flex-direction:column; align-items:center;">
+        <div style="position:relative; width:32px; height:32px;">
+          <img src="purple.png" style="width:100%; height:100%; object-fit:contain;">
+          <div style="position:absolute; inset:0 38%; background:#fff; border-radius:2px; box-shadow:0 0 4px #fff;"></div>
+        </div>
+        <span style="font-weight:800; font-size:12px; margin-top:4px; color:var(--gold);">x2</span>
+      </div>
+      <div style="display:flex; flex-direction:column; align-items:center;">
+        <img src="superboost.png" style="width:32px; height:32px; object-fit:contain;">
+        <span style="font-weight:800; font-size:12px; margin-top:4px; color:var(--gold);">x1</span>
+      </div>
+    </div>
+
+    <button class="btn" id="claimDailyBtn">CLAIM GIFTS</button>
+    <button class="btn secondary" id="closeDailyBtn" style="margin-top:6px;">Close</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* =============================================================================================
+   1. SEEDED PRNG (Mulberry32 for deterministic Level Generation)
+============================================================================================= */
+function mulberry32(a) {
+  return function() {
+    var t = a += 0x6D2B79F5;
+    t = Math.imul(t ^ t >>> 15, t | 1);
+    t ^= t + Math.imul(t ^ t >>> 8, t | 4);
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  }
+}
+
+/* =============================================================================================
+   2. STORAGE ENGINE (LocalStorage Manager)
+============================================================================================= */
+class StorageEngine {
+  static get() {
+    const d = localStorage.getItem("choc_crush_campaign");
+    if(!d) return {
+      unlockedLevel: 1, stars: {}, coins: 150, streak: 0,
+      boosters: { hammer: 3, row: 2, col: 2, super: 2 },
+      lastDaily: ""
+    };
+    return JSON.parse(d);
+  }
+  static save(data) {
+    localStorage.setItem("choc_crush_campaign", JSON.stringify(data));
+  }
+}
+
+/* =============================================================================================
+   3. SOUND & BGM AUDIO ENGINE (AUTO-PAUSE ON MINIMISE / BACKGROUND)
+============================================================================================= */
+class SoundEngine {
+  constructor(){
+    this.ctx = null;
+    this.muted = false;
+    this.musicMuted = false;
+
+    this.mapMusic = new Audio('map.mp3');
+    this.mapMusic.loop = true;
+    this.mapMusic.volume = 0.5;
+
+    this.gameMusic = new Audio('game.mp3');
+    this.gameMusic.loop = true;
+    this.gameMusic.volume = 0.5;
+
+    this.currentBGM = null;
+
+    document.addEventListener("visibilitychange", () => {
+      if(document.hidden) {
+        this.mapMusic.pause();
+        this.gameMusic.pause();
+      } else {
+        if(!this.musicMuted) {
+          if(this.currentBGM === "map") this.playMapBGM();
+          else if(this.currentBGM === "game") this.playGameBGM();
+        }
+      }
+    });
+  }
+
+  ensureCtx(){
+    if(!this.ctx){
+      const AC = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AC();
+    }
+    if(this.ctx.state === "suspended") this.ctx.resume();
+  }
+
+  playMapBGM() {
+    if(this.musicMuted) return;
+    this.currentBGM = "map";
+    this.gameMusic.pause();
+    this.gameMusic.currentTime = 0;
+    this.mapMusic.play().catch(() => {});
+  }
+
+  playGameBGM() {
+    if(this.musicMuted) return;
+    this.currentBGM = "game";
+    this.mapMusic.pause();
+    this.mapMusic.currentTime = 0;
+    this.gameMusic.play().catch(() => {});
+  }
+
+  toggleMusic() {
+    this.musicMuted = !this.musicMuted;
+    if(this.musicMuted) {
+      this.mapMusic.pause();
+      this.gameMusic.pause();
+    } else {
+      if(this.currentBGM === "game") this.gameMusic.play().catch(()=>{});
+      else if(this.currentBGM === "map") this.mapMusic.play().catch(()=>{});
+    }
+    return !this.musicMuted;
+  }
+
+  toggleSound() {
+    this.muted = !this.muted;
+    return !this.muted;
+  }
+
+  tone(freq, duration, type="sine", gainPeak=0.5, delay=0){
+    if(this.muted) return;
+    this.ensureCtx();
+    const t0 = this.ctx.currentTime + delay;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type; osc.frequency.setValueAtTime(freq, t0);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(gainPeak, t0 + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+    osc.connect(gain).connect(this.ctx.destination);
+    osc.start(t0); osc.stop(t0 + duration + 0.02);
+  }
+
+  swap(){ this.tone(420, 0.12, "triangle", 0.45); this.tone(560, 0.12, "triangle", 0.35, 0.03); }
+  match(combo=1){ this.tone(500 + combo*60, 0.18, "sine", 0.5); }
+  special(){ this.tone(800, 0.28, "square", 0.4); this.tone(1200, 0.22, "sine", 0.4, 0.1); }
+  win(){ this.tone(523,0.25,"triangle",0.5); this.tone(659,0.25,"triangle",0.5,0.15); this.tone(783,0.35,"triangle",0.5,0.3); }
+  lose(){ this.tone(300,0.3,"sawtooth",0.5); this.tone(220,0.35,"sawtooth",0.5,0.2); }
+}
+
+/* =============================================================================================
+   4. LEVEL GENERATOR & OBJECTIVE DEFINITIONS
+============================================================================================= */
+const ALL_FLAVORS = ["choc-milk","choc-white","choc-straw","choc-mint","choc-orange","choc-berry"];
+
+const FLAVOR_IMGS = {
+  "choc-milk": "chocolate.png",
+  "choc-white": "white.png",
+  "choc-straw": "pink.png",
+  "choc-mint": "green.png",
+  "choc-orange": "orange.png",
+  "choc-berry": "purple.png"
+};
+
+function generateLevelConfig(levelNum) {
+  const rng = mulberry32(levelNum * 9999 + 1234);
+  const size = 8;
+  const activeFlavors = ALL_FLAVORS.slice(0, Math.min(6, 4 + Math.floor(levelNum/30)));
+
+  const moves = Math.max(15, 38 - Math.floor(levelNum/35) - Math.floor(rng()*5));
+
+  const mask = Array.from({length:size}, () => new Array(size).fill(true));
+  if(levelNum > 10 && rng() < 0.5) {
+    mask[0][0] = mask[0][7] = mask[7][0] = mask[7][7] = false;
+  }
+  if(levelNum > 50 && rng() < 0.4) {
+    mask[3][3] = mask[3][4] = mask[4][3] = mask[4][4] = false;
+  }
+
+  const objectives = {};
+  const starScores = [2000, 4000, 6000];
+
+  const wallMap = Array.from({length:size}, () => new Array(size).fill(false));
+  const iceMap = Array.from({length:size}, () => new Array(size).fill(false));
+  const blockMap = Array.from({length:size}, () => new Array(size).fill(false));
+  const chainMap = Array.from({length:size}, () => new Array(size).fill(false));
+
+  if(levelNum === 1) {
+    objectives.score = 6000;
+  } else if(levelNum === 2) {
+    objectives.color = { type: "choc-white", count: 15 };
+  } else if(levelNum === 3) {
+    wallMap[2][2] = wallMap[2][5] = wallMap[3][3] = wallMap[3][4] = wallMap[5][2] = wallMap[5][5] = true;
+    objectives.wall = 6;
+  } else if(levelNum === 4) {
+    for(let c=0; c<8; c++) iceMap[4][c] = true;
+    objectives.ice = 8;
+  } else if(levelNum === 5) {
+    blockMap[3][2] = blockMap[3][5] = blockMap[4][2] = blockMap[4][5] = blockMap[5][3] = blockMap[5][4] = true;
+    objectives.block = 6;
+  } else if(levelNum === 6) {
+    objectives.ingredient = 2;
+  } else if(levelNum === 7) {
+    wallMap[3][3] = wallMap[3][4] = wallMap[4][3] = wallMap[4][4] = true;
+    objectives.wall = 4; objectives.color = { type: "choc-straw", count: 12 };
+  } else if(levelNum === 8) {
+    for(let c=1; c<7; c++) iceMap[3][c] = true;
+    objectives.ice = 6; objectives.ingredient = 2;
+  } else {
+    const pool = ["color", "wall", "ice", "block", "ingredient"];
+    const count = levelNum > 150 ? 2 : 1;
+    const objTypes = [];
+    for(let i=0; i<count; i++) {
+      const pick = pool[Math.floor(rng()*pool.length)];
+      if(!objTypes.includes(pick)) objTypes.push(pick);
+    }
+
+    objTypes.forEach(t => {
+      if(t === "color") {
+        const f = activeFlavors[Math.floor(rng()*activeFlavors.length)];
+        objectives.color = { type: f, count: 12 + Math.floor(rng()*15) };
+      } else if(t === "wall") {
+        let placed = 0;
+        for(let r=2; r<size-2; r++) for(let c=2; c<size-2; c++) {
+          if(mask[r][c] && rng() < 0.35 && placed < 8) { wallMap[r][c] = true; placed++; }
+        }
+        if(placed < 4) {
+          for(let r=2; r<size-2 && placed < 4; r++) for(let c=2; c<size-2 && placed < 4; c++) {
+            if(mask[r][c] && !wallMap[r][c]) { wallMap[r][c] = true; placed++; }
+          }
+        }
+        objectives.wall = placed;
+      } else if(t === "ice") {
+        let placed = 0;
+        for(let r=1; r<size-1; r++) for(let c=1; c<size-1; c++) {
+          if(mask[r][c] && !wallMap[r][c] && rng() < 0.35 && placed < 10) { iceMap[r][c] = true; placed++; }
+        }
+        if(placed < 5) {
+          for(let r=1; r<size-1 && placed < 5; r++) for(let c=1; c<size-1 && placed < 5; c++) {
+            if(mask[r][c] && !wallMap[r][c] && !iceMap[r][c]) { iceMap[r][c] = true; placed++; }
+          }
+        }
+        objectives.ice = placed;
+      } else if(t === "block") {
+        let placed = 0;
+        for(let r=2; r<size-2; r++) for(let c=2; c<size-2; c++) {
+          if(mask[r][c] && !wallMap[r][c] && !iceMap[r][c] && rng() < 0.35 && placed < 8) { blockMap[r][c] = true; placed++; }
+        }
+        if(placed < 4) {
+          for(let r=2; r<size-2 && placed < 4; r++) for(let c=2; c<size-2 && placed < 4; c++) {
+            if(mask[r][c] && !wallMap[r][c] && !iceMap[r][c] && !blockMap[r][c]) { blockMap[r][c] = true; placed++; }
+          }
+        }
+        objectives.block = placed;
+      } else if(t === "ingredient") {
+        objectives.ingredient = 1 + (levelNum > 100 ? 1 : 0);
+      }
+    });
+
+    if(levelNum > 30) {
+      for(let r=0;r<size;r++) for(let c=0;c<size;c++) {
+        if(mask[r][c] && !wallMap[r][c] && !iceMap[r][c] && !blockMap[r][c] && rng()<0.08) chainMap[r][c] = true;
+      }
+    }
+  }
+
+  return {
+    levelNum, size, moves, flavors: activeFlavors, mask,
+    wallMap, iceMap, blockMap, chainMap,
+    objectives, starScores
+  };
+}
+
+/* =============================================================================================
+   5. TILE CLASS
+============================================================================================= */
+let TILE_UID = 1;
+class Tile {
+  constructor(type, row, col, boardEl, cellSize) {
+    this.id = TILE_UID++;
+    this.type = type;
+    this.special = null;
+    this.row = row; this.col = col;
+    this.chained = false;
+    this.el = document.createElement("div");
+    this.body = document.createElement("div");
+    this.body.className = "choc-body";
+    this.el.appendChild(this.body);
+    boardEl.appendChild(this.el);
+    this.updateClasses();
+    this.setSize(cellSize);
+    this.setPosition(row, col, false);
+  }
+  updateClasses() {
+    this.el.className = `tile ${this.type} ${this.special || ''} ${this.chained ? 'chained' : ''}`;
+  }
+  setSize(cellSize) {
+    this.cellSize = cellSize;
+    this.el.style.width = cellSize + "px";
+    this.el.style.height = cellSize + "px";
+  }
+  setPosition(row, col, animate) {
+    this.row = row; this.col = col;
+    if(!animate) {
+      this.el.classList.add("no-anim");
+    } else {
+      this.el.classList.remove("no-anim");
+    }
+    this.el.style.transform = `translate3d(${col*this.cellSize}px, ${row*this.cellSize}px, 0)`;
+    
+    if(!animate) {
+      requestAnimationFrame(() => this.el.classList.remove("no-anim"));
+    }
+  }
+  destroy() { if(this.el && this.el.parentNode) this.el.parentNode.removeChild(this.el); }
+}
+
+/* =============================================================================================
+   6. GAME ENGINE & CONTROLLER
+============================================================================================= */
+class Game {
+  constructor() {
+    this.sound = new SoundEngine();
+    this.userData = StorageEngine.get();
+
+    this.boardEl = document.getElementById("board");
+    this.boardWrapEl = document.getElementById("boardWrap");
+
+    this.activeBooster = null;
+    this.busy = false;
+
+    this.initPreloader();
+    this.bindUI();
+    this.updateCurrencyDisplays();
+  }
+
+  /* ----------------------------------------------------------------------------------
+     ASSET PRELOADER (loading.png BACKGROUND)
+  ---------------------------------------------------------------------------------- */
+  initPreloader() {
+    const images = [
+      'csky.jpg', 'green.jpg', 'chocoworld.jpg', 'bridge.jpg', 'loading.png',
+      'white.png', 'green.png', 'orange.png', 'pink.png', 'purple.png', 'chocolate.png', 'dark.png',
+      'whitesmash.png', 'greensmash.png', 'orangesmash.png', 'pinksmash.png', 'purplesmash.png',
+      'chocolatesmash.png', 'darksmash.png', 'superboost.png',
+      'wall.png', 'crackwall.png', 'ice.png', 'block.png'
+    ];
+    const audios = ['map.mp3', 'game.mp3'];
+
+    const total = images.length + audios.length;
+    let loaded = 0;
+
+    const barEl = document.getElementById("loadingBar");
+    const pctEl = document.getElementById("loadingPercent");
+    const startBtn = document.getElementById("startAppBtn");
+
+    const checkNext = () => {
+      loaded++;
+      const pct = Math.min(100, Math.floor((loaded / total) * 100));
+      barEl.style.width = pct + "%";
+      pctEl.textContent = pct + "%";
+
+      if(loaded >= total) {
+        pctEl.textContent = "100%";
+        startBtn.style.display = "inline-block";
+      }
+    };
+
+    images.forEach(src => {
+      const img = new Image();
+      img.onload = checkNext;
+      img.onerror = checkNext;
+      img.src = src;
+    });
+
+    audios.forEach(src => {
+      const a = new Audio();
+      a.oncanplaythrough = function() {
+        a.oncanplaythrough = null;
+        checkNext();
+      };
+      a.onerror = checkNext;
+      a.src = src;
+      a.load();
+    });
+
+    startBtn.onclick = () => {
+      document.getElementById("loadingScreen").classList.remove("active");
+      document.getElementById("mapScreen").classList.add("active");
+      this.initMap();
+      this.sound.playMapBGM();
+    };
+  }
+
+  updateCurrencyDisplays() {
+    ['hammer','row','col','super'].forEach(b => {
+      const el = document.getElementById(`b-${b}-c`);
+      if(el) el.textContent = this.userData.boosters[b] || 0;
+    });
+  }
+
+  getTodayDateString() {
+    const now = new Date();
+    return `${now.getFullYear()}-${now.getMonth()+1}-${now.getDate()}`;
+  }
+
+  checkDailyRewardStatus() {
+    const today = this.getTodayDateString();
+    const claimBtn = document.getElementById("claimDailyBtn");
+    if(this.userData.lastDaily === today) {
+      claimBtn.textContent = "CLAIMED TODAY";
+      claimBtn.disabled = true;
+      claimBtn.style.opacity = "0.5";
+      claimBtn.style.cursor = "not-allowed";
+    } else {
+      claimBtn.textContent = "CLAIM GIFTS";
+      claimBtn.disabled = false;
+      claimBtn.style.opacity = "1";
+      claimBtn.style.cursor = "pointer";
+    }
+  }
+
+  /* ----------------------------------------------------------------------------------
+     MAP / LEVEL SELECT VIEW (LOCKED LEVEL PROGRESSION SYSTEM)
+  ---------------------------------------------------------------------------------- */
+  initMap() {
+    this.sound.playMapBGM();
+    const container = document.getElementById("mapContainer");
+    container.innerHTML = "";
+    const fragment = document.createDocumentFragment();
+    const totalLevels = 500;
+    const levelsPerRegion = 15;
+
+    let activeNode = null;
+    let currentLevel = 1;
+    let regionIndex = 0;
+
+    const unlockedLevel = this.userData.unlockedLevel || 1;
+
+    while(currentLevel <= totalLevels) {
+      if(regionIndex > 0) {
+        const bridgeEl = document.createElement("div");
+        bridgeEl.className = "map-bridge-section";
+        fragment.appendChild(bridgeEl);
+      }
+
+      const regionEl = document.createElement("div");
+      const isGreen = (regionIndex % 2 === 0);
+      regionEl.className = `map-region-section ${isGreen ? 'bg-green' : 'bg-chocoworld'}`;
+
+      const regionLevelsEnd = Math.min(totalLevels, currentLevel + levelsPerRegion - 1);
+
+      for(let i = currentLevel; i <= regionLevelsEnd; i++) {
+        const node = document.createElement("div");
+        const isUnlocked = i <= unlockedLevel;
+        const isCur = i === unlockedLevel;
+
+        node.className = `map-level-node ${isUnlocked ? 'unlocked' : 'locked'} ${isCur ? 'current' : ''}`;
+        node.textContent = isUnlocked ? i : "🔒";
+
+        if(isUnlocked && this.userData.stars[i]) {
+          const s = document.createElement("div");
+          s.className = "stars-mini";
+          s.textContent = "★".repeat(this.userData.stars[i]);
+          node.appendChild(s);
+        }
+
+        if(isUnlocked) {
+          node.addEventListener("click", () => this.openLevelPreview(i));
+        }
+
+        const xOffset = Math.round(Math.sin(i * 0.75) * 110);
+        const baseTransform = `translateX(${xOffset}px)`;
+        if(isCur) {
+          node.style.transform = `${baseTransform} scale(1.15)`;
+        } else {
+          node.style.transform = baseTransform;
+        }
+
+        if(isCur) activeNode = node;
+        regionEl.appendChild(node);
+      }
+
+      fragment.appendChild(regionEl);
+      currentLevel = regionLevelsEnd + 1;
+      regionIndex++;
+    }
+
+    container.appendChild(fragment);
+
+    if(activeNode) {
+      setTimeout(() => {
+        activeNode.scrollIntoView({ block: "center", behavior: "smooth" });
+      }, 60);
+    }
+  }
+
+  openLevelPreview(lvl) {
+    this.selectedLevelNum = lvl;
+    this.cfg = generateLevelConfig(lvl);
+    document.getElementById("startLevelTitle").textContent = `Level ${lvl}`;
+
+    document.getElementById("startMissionBox").textContent = this.getMissionText(this.cfg.objectives);
+
+    const objDiv = document.getElementById("startObjectives");
+    objDiv.innerHTML = "";
+    this.renderObjectiveIcons(this.cfg.objectives, objDiv);
+
+    document.getElementById("startModal").classList.add("show");
+  }
+
+  getMissionText(objs) {
+    const parts = [];
+    if(objs.score) parts.push(`Reach 6000 Target Score`);
+    if(objs.color) {
+      parts.push(`Collect ${objs.color.count} Chocolates`);
+    }
+    if(objs.wall) parts.push(`Destroy ${objs.wall} Walls`);
+    if(objs.ice) parts.push(`Break ${objs.ice} Ice Blocks`);
+    if(objs.block) parts.push(`Clear ${objs.block} Blocks`);
+    if(objs.ingredient) parts.push(`Bring ${objs.ingredient} Cherr${objs.ingredient>1?'ies':'y'} to the Bottom`);
+    return "🎯 MISSION: " + parts.join(" & ");
+  }
+
+  renderObjectiveIcons(objs, targetEl) {
+    if(objs.score) targetEl.innerHTML += `<div class="obj-item">🎯 ${objs.score}</div>`;
+    if(objs.color) {
+      targetEl.innerHTML += `<div class="obj-item"><img src="${FLAVOR_IMGS[objs.color.type]}" style="width:26px;height:26px;object-fit:contain;"> x${objs.color.count}</div>`;
+    }
+    if(objs.wall) targetEl.innerHTML += `<div class="obj-item"><img src="wall.png" style="width:26px;height:26px;object-fit:contain;"> x${objs.wall}</div>`;
+    if(objs.ice) targetEl.innerHTML += `<div class="obj-item"><img src="ice.png" style="width:26px;height:26px;object-fit:contain;"> x${objs.ice}</div>`;
+    if(objs.block) targetEl.innerHTML += `<div class="obj-item"><img src="block.png" style="width:26px;height:26px;object-fit:contain;"> x${objs.block}</div>`;
+    if(objs.ingredient) targetEl.innerHTML += `<div class="obj-item">🍒 x${objs.ingredient}</div>`;
+  }
+
+  /* ----------------------------------------------------------------------------------
+     GAME INITIALIZATION & SETUP
+  ---------------------------------------------------------------------------------- */
+  startLevel(lvl) {
+    this.selectedLevelNum = lvl;
+    this.sound.playGameBGM();
+    document.getElementById("startModal").classList.remove("show");
+    document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+    document.getElementById("gameScreen").classList.add("active");
+
+    this.cfg = generateLevelConfig(lvl);
+    this.size = this.cfg.size;
+    this.moves = this.cfg.moves;
+    this.score = 0;
+    this.objs = JSON.parse(JSON.stringify(this.cfg.objectives));
+    this.grid = Array.from({length:this.size}, () => new Array(this.size).fill(null));
+
+    const rect = this.boardWrapEl.getBoundingClientRect();
+    this.cellSize = (rect.width - 16) / this.size;
+
+    document.getElementById("levelVal").textContent = lvl;
+    document.getElementById("movesVal").textContent = this.moves;
+    document.getElementById("scoreVal").textContent = "0";
+
+    this.buildBoardDOM();
+    this.initInput();
+    this.updateHUD();
+
+    this.showInGameMissionModal(lvl);
+  }
+
+  showInGameMissionModal(lvl) {
+    this.busy = true;
+    document.getElementById("inGameLevelTitle").textContent = `Level ${lvl}`;
+    document.getElementById("inGameMissionBox").textContent = this.getMissionText(this.cfg.objectives);
+
+    const objDiv = document.getElementById("inGameObjectives");
+    objDiv.innerHTML = "";
+    this.renderObjectiveIcons(this.cfg.objectives, objDiv);
+
+    document.getElementById("inGameMissionModal").classList.add("show");
+  }
+
+  buildBoardDOM() {
+    this.boardEl.innerHTML = "";
+
+    for(let r=0; r<this.size; r++) {
+      for(let c=0; c<this.size; c++) {
+        if(!this.cfg.mask[r][c]) continue;
+        const bg = document.createElement("div");
+        bg.className = "cell-bg";
+        bg.style.width = bg.style.height = this.cellSize + "px";
+        bg.style.left = c*this.cellSize + "px"; bg.style.top = r*this.cellSize + "px";
+        this.boardEl.appendChild(bg);
+      }
+    }
+
+    for(let r=0; r<this.size; r++) {
+      for(let c=0; c<this.size; c++) {
+        if(!this.cfg.mask[r][c]) continue;
+
+        let type;
+        if(this.cfg.wallMap[r][c]) type = "obstacle-wall-2";
+        else if(this.cfg.iceMap[r][c]) type = "obstacle-ice";
+        else if(this.cfg.blockMap[r][c]) type = "obstacle-block";
+        else {
+          do {
+            type = this.cfg.flavors[Math.floor(Math.random()*this.cfg.flavors.length)];
+          } while(this.wouldMatchOnInit(r, c, type));
+        }
+
+        const t = new Tile(type, r, c, this.boardEl, this.cellSize);
+        if(this.cfg.chainMap[r][c]) { t.chained = true; t.updateClasses(); }
+        this.grid[r][c] = t;
+      }
+    }
+
+    if(this.objs.ingredient) {
+      let spawned = 0;
+      for(let c=0; c<this.size && spawned < this.objs.ingredient; c+=2) {
+        if(this.grid[0][c] && this.grid[0][c].type.startsWith("choc-")) {
+          this.grid[0][c].destroy();
+          this.grid[0][c] = new Tile("ingredient", 0, c, this.boardEl, this.cellSize);
+          spawned++;
+        }
+      }
+    }
+  }
+
+  wouldMatchOnInit(r, c, type) {
+    if(c >= 2 && this.grid[r][c-1]?.type === type && this.grid[r][c-2]?.type === type) return true;
+    if(r >= 2 && this.grid[r-1][c]?.type === type && this.grid[r-2][c]?.type === type) return true;
+    return false;
+  }
+
+  /* ----------------------------------------------------------------------------------
+     INPUT & BOOSTER SYSTEM
+  ---------------------------------------------------------------------------------- */
+  initInput() {
+    let startX = 0, startY = 0, dragTile = null, startR = 0, startC = 0, dragging = false;
+
+    const onPointerDown = (e) => {
+      if(this.busy) return;
+      const tEl = e.target.closest(".tile");
+      if(!tEl) return;
+      this.sound.ensureCtx();
+
+      const r = this.getTileRow(tEl), c = this.getTileCol(tEl);
+      if(r === null) return;
+      dragTile = this.grid[r][c];
+
+      if(!dragTile || dragTile.chained || dragTile.type.startsWith("obstacle-") || dragTile.type === "ingredient") return;
+
+      if(this.activeBooster) {
+        this.useBoosterOnTile(this.activeBooster, dragTile);
+        return;
+      }
+
+      startX = e.clientX; startY = e.clientY; startR = r; startC = c;
+      dragging = true;
+      dragTile.el.classList.add("dragging", "selected");
+    };
+
+    const onPointerMove = (e) => {
+      if(!dragging || !dragTile) return;
+      const dx = e.clientX - startX, dy = e.clientY - startY;
+      if(Math.abs(dx) > 20 || Math.abs(dy) > 20) {
+        dragging = false;
+        dragTile.el.classList.remove("dragging", "selected");
+        const targetR = startR + (Math.abs(dy) > Math.abs(dx) ? Math.sign(dy) : 0);
+        const targetC = startC + (Math.abs(dx) >= Math.abs(dy) ? Math.sign(dx) : 0);
+        this.attemptSwap(startR, startC, targetR, targetC);
+      }
+    };
+
+    const onPointerUp = () => {
+      if(dragTile) dragTile.el.classList.remove("dragging", "selected");
+      dragging = false; dragTile = null;
+    };
+
+    this.boardEl.onpointerdown = onPointerDown;
+    window.onpointermove = onPointerMove;
+    window.onpointerup = onPointerUp;
+  }
+
+  getTileRow(el) { for(let r=0;r<this.size;r++) for(let c=0;c<this.size;c++) if(this.grid[r][c]?.el===el) return r; return null; }
+  getTileCol(el) { for(let r=0;r<this.size;r++) for(let c=0;c<this.size;c++) if(this.grid[r][c]?.el===el) return c; return null; }
+
+  /* ----------------------------------------------------------------------------------
+     SWAP & MATCH RESOLUTION ENGINE
+  ---------------------------------------------------------------------------------- */
+  async attemptSwap(r1, c1, r2, c2) {
+    if(r2<0 || r2>=this.size || c2<0 || c2>=this.size) return;
+    const a = this.grid[r1][c1], b = this.grid[r2][c2];
+    if(!a || !b || !this.cfg.mask[r2][c2] || a.chained || b.chained) return;
+    if(a.type.startsWith("obstacle-") || b.type.startsWith("obstacle-") || a.type === "ingredient" || b.type === "ingredient") return;
+
+    this.busy = true;
+    this.swapData(r1, c1, r2, c2);
+    this.sound.swap();
+    a.setPosition(r2, c2, true); b.setPosition(r1, c1, true);
+
+    await new Promise(res => setTimeout(res, 220));
+
+    if(a.special === "color-bomb" || b.special === "color-bomb") {
+      this.moves--;
+      const bomb = a.special === "color-bomb" ? a : b;
+      const other = a === bomb ? b : a;
+      await this.triggerColorBomb(bomb, other);
+      await this.clearMatchedAndFill();
+      this.postMoveCheck();
+      return;
+    }
+
+    if(a.special && b.special) {
+      this.moves--;
+      await this.triggerSpecialCombo(a, b);
+      await this.clearMatchedAndFill();
+      this.postMoveCheck();
+      return;
+    }
+
+    const matches = this.findMatches();
+    if(matches.length === 0) {
+      this.swapData(r1, c1, r2, c2);
+      a.setPosition(r1, c1, true); b.setPosition(r2, c2, true);
+      await new Promise(res => setTimeout(res, 220));
+      this.busy = false;
+    } else {
+      this.moves--;
+      await this.resolveCascades(matches, {r: r2, c: c2});
+      this.postMoveCheck();
+    }
+  }
+
+  swapData(r1, c1, r2, c2) {
+    const tmp = this.grid[r1][c1];
+    this.grid[r1][c1] = this.grid[r2][c2];
+    this.grid[r2][c2] = tmp;
+    if(this.grid[r1][c1]) { this.grid[r1][c1].row = r1; this.grid[r1][c1].col = c1; }
+    if(this.grid[r2][c2]) { this.grid[r2][c2].row = r2; this.grid[r2][c2].col = c2; }
+  }
+
+  findMatches() {
+    const groups = [];
+
+    for(let r=0; r<this.size; r++) {
+      let run = [];
+      for(let c=0; c<this.size; c++) {
+        const t = this.grid[r][c];
+        if(t && t.type.startsWith("choc-")) {
+          if(run.length === 0 || run[0].type === t.type) run.push(t);
+          else { if(run.length >= 3) groups.push(run); run = [t]; }
+        } else { if(run.length >= 3) groups.push(run); run = []; }
+      }
+      if(run.length >= 3) groups.push(run);
+    }
+
+    for(let c=0; c<this.size; c++) {
+      let run = [];
+      for(let r=0; r<this.size; r++) {
+        const t = this.grid[r][c];
+        if(t && t.type.startsWith("choc-")) {
+          if(run.length === 0 || run[0].type === t.type) run.push(t);
+          else { if(run.length >= 3) groups.push(run); run = [t]; }
+        } else { if(run.length >= 3) groups.push(run); run = []; }
+      }
+      if(run.length >= 3) groups.push(run);
+    }
+
+    return groups;
+  }
+
+  async resolveCascades(initialMatches=null, lastSwapPos=null) {
+    let combo = 1;
+    let matches = initialMatches || this.findMatches();
+
+    while(matches.length > 0) {
+      this.sound.match(combo);
+      await this.processMatchGroups(matches, lastSwapPos);
+      await this.ensureNoEmptyGrids();
+      await this.checkIngredientDrops();
+      matches = this.findMatches();
+      combo++;
+      lastSwapPos = null;
+    }
+    this.busy = false;
+  }
+
+  getSpecialAffectedTiles(t) {
+    const affected = [];
+    if(t.special === "striped-h") {
+      for(let c=0; c<this.size; c++) {
+        const tile = this.grid[t.row][c];
+        if(tile && tile.type !== "ingredient") affected.push(tile);
+      }
+    } else if(t.special === "striped-v") {
+      for(let r=0; r<this.size; r++) {
+        const tile = this.grid[r][t.col];
+        if(tile && tile.type !== "ingredient") affected.push(tile);
+      }
+    } else if(t.special === "wrapped") {
+      for(let dr=-1; dr<=1; dr++) {
+        for(let dc=-1; dc<=1; dc++) {
+          const nr = t.row + dr, nc = t.col + dc;
+          if(nr>=0 && nr<this.size && nc>=0 && nc<this.size) {
+            const tile = this.grid[nr][nc];
+            if(tile && tile.type !== "ingredient") affected.push(tile);
+          }
+        }
+      }
+    }
+    return affected;
+  }
+
+  async processMatchGroups(groups, lastSwapPos) {
+    const initialSet = new Set();
+    const tileGroupMap = new Map();
+
+    groups.forEach(g => {
+      g.forEach(t => {
+        if(!tileGroupMap.has(t)) tileGroupMap.set(t, []);
+        tileGroupMap.get(t).push(g);
+        if(t.type !== "ingredient") initialSet.add(t);
+      });
+    });
+
+    const specialCreations = [];
+    const handledTiles = new Set();
+
+    // PRIORITY 1: 5-in-a-row match ALWAYS creates Super Booster (color-bomb)
+    groups.forEach(group => {
+      if(group.length >= 5) {
+        const target = lastSwapPos ? group.find(t=>t.row===lastSwapPos.r && t.col===lastSwapPos.c) || group[0] : group[0];
+        if(!handledTiles.has(target)) {
+          specialCreations.push({ tile: target, special: "color-bomb", type: "color-bomb" });
+          handledTiles.add(target);
+        }
+      }
+    });
+
+    // PRIORITY 2: T & L Intersections create Wrapped (Smash)
+    for(const [t, gList] of tileGroupMap.entries()) {
+      if(gList.length >= 2 && !handledTiles.has(t)) {
+        specialCreations.push({ tile: t, special: "wrapped", type: t.type });
+        handledTiles.add(t);
+      }
+    }
+
+    // PRIORITY 3: 4-in-a-row creates Striped
+    groups.forEach(group => {
+      if(group.length === 4) {
+        const target = lastSwapPos ? group.find(t=>t.row===lastSwapPos.r && t.col===lastSwapPos.c) || group[0] : group[0];
+        if(!handledTiles.has(target)) {
+          const isHoriz = group[0].row === group[1].row;
+          specialCreations.push({ tile: target, special: isHoriz ? "striped-v" : "striped-h", type: group[0].type });
+          handledTiles.add(target);
+        }
+      }
+    });
+
+    const toDestroy = new Set();
+    const queue = Array.from(initialSet);
+
+    while(queue.length > 0) {
+      const t = queue.shift();
+      if(t.type === "ingredient") continue;
+      if(specialCreations.some(s => s.tile === t)) continue;
+      if(toDestroy.has(t)) continue;
+
+      toDestroy.add(t);
+
+      if(t.special) {
+        this.sound.special();
+        const affected = this.getSpecialAffectedTiles(t);
+        affected.forEach(aff => {
+          if(!toDestroy.has(aff) && aff.type !== "ingredient") queue.push(aff);
+        });
+      }
+    }
+
+    for(const t of toDestroy) {
+      this.score += 20;
+      if(this.objs.color && this.objs.color.type === t.type) {
+        this.objs.color.count = Math.max(0, this.objs.color.count - 1);
+      }
+      this.damageNeighbors(t.row, t.col);
+      t.el.classList.add("matched");
+    }
+
+    await new Promise(res => setTimeout(res, 250));
+
+    toDestroy.forEach(t => {
+      if(this.grid[t.row][t.col] === t) {
+        this.grid[t.row][t.col] = null;
+      }
+      t.destroy();
+    });
+
+    specialCreations.forEach(s => {
+      s.tile.special = s.special;
+      if(s.special === "color-bomb") s.tile.type = "color-bomb";
+      s.tile.updateClasses();
+    });
+
+    this.updateHUD();
+  }
+
+  damageCell(r, c) {
+    const t = this.grid[r][c];
+    if(!t) return;
+
+    if(t.type === "obstacle-wall-2") {
+      t.type = "obstacle-wall-1";
+      t.updateClasses();
+    } else if(t.type === "obstacle-wall-1") {
+      this.grid[r][c] = null;
+      t.destroy();
+      if(this.objs.wall) this.objs.wall = Math.max(0, this.objs.wall - 1);
+    } else if(t.type === "obstacle-ice") {
+      this.grid[r][c] = null;
+      t.destroy();
+      if(this.objs.ice) this.objs.ice = Math.max(0, this.objs.ice - 1);
+    } else if(t.type === "obstacle-block") {
+      this.grid[r][c] = null;
+      t.destroy();
+      if(this.objs.block) this.objs.block = Math.max(0, this.objs.block - 1);
+    } else if(t.chained) {
+      t.chained = false;
+      t.updateClasses();
+    }
+  }
+
+  damageNeighbors(r, c) {
+    const dirs = [[0,1],[0,-1],[1,0],[-1,0]];
+    dirs.forEach(([dr, dc]) => {
+      const nr = r+dr, nc = c+dc;
+      if(nr>=0 && nr<this.size && nc>=0 && nc<this.size) {
+        this.damageCell(nr, nc);
+      }
+    });
+  }
+
+  /* ----------------------------------------------------------------------------------
+     SUPER CHOCOLATE (COLOR BOMB) MECHANICS
+  ---------------------------------------------------------------------------------- */
+  async triggerColorBomb(bomb, otherTile) {
+    bomb.el.classList.add("matched");
+    const targetColor = otherTile.type;
+
+    if(otherTile.special === "color-bomb") {
+      for(let r=0; r<this.size; r++) {
+        for(let c=0; c<this.size; c++) {
+          const t = this.grid[r][c];
+          if(t && t.type !== "ingredient") t.el.classList.add("matched");
+        }
+      }
+      await new Promise(res => setTimeout(res, 250));
+      return;
+    }
+
+    if(otherTile.special) {
+      const specialToCopy = otherTile.special;
+      const affectedTiles = [];
+
+      for(let r=0; r<this.size; r++) {
+        for(let c=0; c<this.size; c++) {
+          const t = this.grid[r][c];
+          if(t && t.type === targetColor && t.type !== "ingredient") {
+            t.special = specialToCopy;
+            t.updateClasses();
+            affectedTiles.push(t);
+          }
+        }
+      }
+
+      await new Promise(res => setTimeout(res, 300));
+
+      for(const t of affectedTiles) {
+        t.el.classList.add("matched");
+      }
+    } else {
+      for(let r=0; r<this.size; r++) {
+        for(let c=0; c<this.size; c++) {
+          const t = this.grid[r][c];
+          if(t && t.type === targetColor && t.type !== "ingredient") {
+            t.el.classList.add("matched");
+          }
+        }
+      }
+    }
+
+    await new Promise(res => setTimeout(res, 250));
+  }
+
+  async triggerSpecialCombo(a, b) {
+    if(a.special.startsWith("striped") && b.special.startsWith("striped")) {
+      for(let i=0; i<this.size; i++) {
+        if(this.grid[a.row][i] && this.grid[a.row][i].type !== "ingredient") this.grid[a.row][i].el.classList.add("matched");
+        if(this.grid[i][a.col] && this.grid[i][a.col].type !== "ingredient") this.grid[i][a.col].el.classList.add("matched");
+      }
+    } else {
+      if(a.type !== "ingredient") a.el.classList.add("matched");
+      if(b.type !== "ingredient") b.el.classList.add("matched");
+    }
+    await new Promise(res => setTimeout(res, 300));
+  }
+
+  async clearMatchedAndFill() {
+    const toDestroy = new Set();
+    const queue = [];
+
+    for(let r=0; r<this.size; r++) {
+      for(let c=0; c<this.size; c++) {
+        const t = this.grid[r][c];
+        if(t && t.el.classList.contains("matched") && t.type !== "ingredient") {
+          queue.push(t);
+        }
+      }
+    }
+
+    while(queue.length > 0) {
+      const t = queue.shift();
+      if(!t || t.type === "ingredient") continue;
+      if(toDestroy.has(t)) continue;
+      toDestroy.add(t);
+
+      if(t.special) {
+        this.sound.special();
+        const affected = this.getSpecialAffectedTiles(t);
+        affected.forEach(aff => {
+          if(aff && !toDestroy.has(aff) && aff.type !== "ingredient") {
+            if(aff.type.startsWith("obstacle-")) {
+              this.damageCell(aff.row, aff.col);
+            } else {
+              aff.el.classList.add("matched");
+              queue.push(aff);
+            }
+          }
+        });
+      }
+    }
+
+    toDestroy.forEach(t => {
+      this.score += 20;
+      if(this.objs.color && this.objs.color.type === t.type) {
+        this.objs.color.count = Math.max(0, this.objs.color.count - 1);
+      }
+      this.damageNeighbors(t.row, t.col);
+      if(this.grid[t.row][t.col] === t) {
+        this.grid[t.row][t.col] = null;
+      }
+      t.destroy();
+    });
+
+    this.updateHUD();
+    await this.ensureNoEmptyGrids();
+    await this.checkIngredientDrops();
+    await this.resolveCascades();
+  }
+
+  /* ----------------------------------------------------------------------------------
+     BULLETPROOF GRAVITY & NO-EMPTY-GRID GUARANTEE
+  ---------------------------------------------------------------------------------- */
+  async ensureNoEmptyGrids() {
+    let hasEmpty = true;
+    let passes = 0;
+
+    while(hasEmpty && passes < 10) {
+      hasEmpty = false;
+      let movedAny = false;
+
+      for(let c=0; c<this.size; c++) {
+        for(let r=this.size-1; r>=0; r--) {
+          if(this.cfg.mask[r][c] && !this.grid[r][c]) {
+            hasEmpty = true;
+            let found = false;
+
+            for(let k=r-1; k>=0; k--) {
+              const candidate = this.grid[k][c];
+              if(candidate && !candidate.chained && !candidate.type.startsWith("obstacle-")) {
+                this.grid[r][c] = candidate;
+                this.grid[k][c] = null;
+                this.grid[r][c].setPosition(r, c, true);
+                found = true;
+                movedAny = true;
+                break;
+              }
+            }
+
+            if(!found) {
+              const type = this.cfg.flavors[Math.floor(Math.random()*this.cfg.flavors.length)];
+              const newTile = new Tile(type, -1, c, this.boardEl, this.cellSize);
+              this.grid[r][c] = newTile;
+              newTile.setPosition(r, c, true);
+              movedAny = true;
+            }
+          }
+        }
+      }
+
+      if(movedAny) {
+        await new Promise(res => setTimeout(res, 200));
+      }
+
+      let stillNull = false;
+      for(let r=0; r<this.size; r++) {
+        for(let c=0; c<this.size; c++) {
+          if(this.cfg.mask[r][c] && !this.grid[r][c]) {
+            stillNull = true;
+            break;
+          }
+        }
+        if(stillNull) break;
+      }
+      hasEmpty = stillNull;
+      passes++;
+    }
+  }
+
+  async applyGravity() {
+    await this.ensureNoEmptyGrids();
+  }
+
+  async checkIngredientDrops() {
+    for(let c=0; c<this.size; c++) {
+      const bottom = this.grid[this.size-1][c];
+      if(bottom && bottom.type === "ingredient") {
+        bottom.destroy(); this.grid[this.size-1][c] = null;
+        if(this.objs.ingredient) this.objs.ingredient = Math.max(0, this.objs.ingredient - 1);
+        this.updateHUD();
+      }
+    }
+  }
+
+  /* ----------------------------------------------------------------------------------
+     HUD, BOOSTER EXECUTION & WIN/LOSE CHECKS
+  ---------------------------------------------------------------------------------- */
+  updateHUD() {
+    document.getElementById("movesVal").textContent = this.moves;
+    document.getElementById("scoreVal").textContent = this.score;
+
+    const pct = Math.min(100, (this.score / 6000) * 100);
+    document.getElementById("scoreProgressBar").style.width = pct + "%";
+
+    const bar = document.getElementById("objectivesBar");
+    bar.innerHTML = "";
+    this.renderObjectiveIcons(this.objs, bar);
+  }
+
+  async useBoosterOnTile(boosterType, tile) {
+    if(this.userData.boosters[boosterType] <= 0 || this.busy) return;
+    this.userData.boosters[boosterType]--;
+    StorageEngine.save(this.userData);
+    this.updateCurrencyDisplays();
+
+    this.busy = true;
+
+    if(boosterType === "super") {
+      tile.special = "color-bomb";
+      tile.type = "color-bomb";
+      tile.updateClasses();
+      this.sound.special();
+      await new Promise(res => setTimeout(res, 150));
+    } else if(boosterType === "hammer") {
+      for(let dr=-1; dr<=1; dr++) {
+        for(let dc=-1; dc<=1; dc++) {
+          const nr = tile.row + dr, nc = tile.col + dc;
+          if(nr>=0 && nr<this.size && nc>=0 && nc<this.size) {
+            this.damageCell(nr, nc);
+            const t = this.grid[nr][nc];
+            if(t && t.type !== "ingredient") t.el.classList.add("matched");
+          }
+        }
+      }
+      await new Promise(res => setTimeout(res, 250));
+      await this.clearMatchedAndFill();
+    } else if(boosterType === "row") {
+      for(let c=0; c<this.size; c++) {
+        this.damageCell(tile.row, c);
+        const t = this.grid[tile.row][c];
+        if(t && t.type !== "ingredient") t.el.classList.add("matched");
+      }
+      await new Promise(res => setTimeout(res, 250));
+      await this.clearMatchedAndFill();
+    } else if(boosterType === "col") {
+      for(let r=0; r<this.size; r++) {
+        this.damageCell(r, tile.col);
+        const t = this.grid[r][tile.col];
+        if(t && t.type !== "ingredient") t.el.classList.add("matched");
+      }
+      await new Promise(res => setTimeout(res, 250));
+      await this.clearMatchedAndFill();
+    }
+
+    this.activeBooster = null;
+    document.querySelectorAll(".booster-btn").forEach(b => b.classList.remove("active"));
+    this.busy = false;
+  }
+
+  postMoveCheck() {
+    const won = Object.keys(this.objs).every(k => {
+      if(k === "score") return this.score >= this.objs.score;
+      if(k === "color") return this.objs.color.count === 0;
+      return this.objs[k] === 0;
+    });
+
+    if(won) {
+      if(this.moves > 0) {
+        this.triggerBonusMovesPhase();
+      } else {
+        this.showWinModal();
+      }
+    } else if(this.moves <= 0) {
+      this.sound.lose();
+      document.getElementById("loseModal").classList.add("show");
+    }
+  }
+
+  async triggerBonusMovesPhase() {
+    this.busy = true;
+
+    while(this.moves > 0) {
+      this.moves--;
+      this.updateHUD();
+      this.score += 100;
+
+      const candidates = [];
+      for(let r=0; r<this.size; r++) {
+        for(let c=0; c<this.size; c++) {
+          const t = this.grid[r][c];
+          if(t && t.type.startsWith("choc-") && !t.special && !t.chained) {
+            candidates.push(t);
+          }
+        }
+      }
+
+      if(candidates.length > 0) {
+        const pick = candidates[Math.floor(Math.random()*candidates.length)];
+        const specials = ["striped-h", "striped-v", "wrapped"];
+        pick.special = specials[Math.floor(Math.random()*specials.length)];
+        pick.updateClasses();
+        this.sound.special();
+      }
+
+      await new Promise(res => setTimeout(res, 200));
+    }
+
+    await new Promise(res => setTimeout(res, 400));
+
+    for(let r=0; r<this.size; r++) {
+      for(let c=0; c<this.size; c++) {
+        const t = this.grid[r][c];
+        if(t && t.special && t.type !== "ingredient") {
+          t.el.classList.add("matched");
+        }
+      }
+    }
+
+    await new Promise(res => setTimeout(res, 250));
+    await this.clearMatchedAndFill();
+
+    this.showWinModal();
+  }
+
+  showWinModal() {
+    this.sound.win();
+
+    let stars = 1;
+    if(this.score >= 4000) stars = 2;
+    if(this.score >= 6000) stars = 3;
+
+    this.userData.stars[this.selectedLevelNum] = Math.max(this.userData.stars[this.selectedLevelNum]||0, stars);
+
+    if(this.selectedLevelNum >= (this.userData.unlockedLevel || 1)) {
+      this.userData.unlockedLevel = this.selectedLevelNum + 1;
+    }
+
+    const earnedCoins = 50 + stars*20;
+    this.userData.coins += earnedCoins;
+    StorageEngine.save(this.userData);
+
+    const starsContainer = document.getElementById("winStars");
+    starsContainer.innerHTML = "";
+    for(let i=1; i<=3; i++) {
+      const span = document.createElement("span");
+      span.textContent = "⭐";
+      if(i <= stars) {
+        span.className = "star-yellow";
+      } else {
+        span.style.opacity = "0.2";
+        span.style.filter = "grayscale(100%)";
+      }
+      starsContainer.appendChild(span);
+    }
+
+    document.getElementById("winScore").textContent = this.score;
+    document.getElementById("winCoins").textContent = earnedCoins;
+    document.getElementById("winModal").classList.add("show");
+    this.busy = false;
+  }
+
+  /* ----------------------------------------------------------------------------------
+     GLOBAL EVENT BINDINGS
+  ---------------------------------------------------------------------------------- */
+  bindUI() {
+    document.getElementById("playLevelBtn").onclick = () => this.startLevel(this.selectedLevelNum);
+    document.getElementById("closeStartBtn").onclick = () => document.getElementById("startModal").classList.remove("show");
+
+    document.getElementById("startInGameBtn").onclick = () => {
+      document.getElementById("inGameMissionModal").classList.remove("show");
+      this.busy = false;
+    };
+
+    document.getElementById("menuGameBtn").onclick = () => {
+      document.getElementById("pauseModal").classList.add("show");
+    };
+
+    document.getElementById("resumeGameBtn").onclick = () => {
+      document.getElementById("pauseModal").classList.remove("show");
+    };
+
+    document.getElementById("toggleMusicBtn").onclick = (e) => {
+      const active = this.sound.toggleMusic();
+      e.target.textContent = active ? "ON" : "OFF";
+      e.target.style.background = active ? "" : "rgba(255,255,255,0.2)";
+    };
+
+    document.getElementById("toggleSoundBtn").onclick = (e) => {
+      const active = this.sound.toggleSound();
+      e.target.textContent = active ? "ON" : "OFF";
+      e.target.style.background = active ? "" : "rgba(255,255,255,0.2)";
+    };
+
+    document.getElementById("menuExitBtn").onclick = () => {
+      document.getElementById("pauseModal").classList.remove("show");
+      document.getElementById("exitModal").classList.add("show");
+    };
+
+    document.getElementById("cancelExitBtn").onclick = () => {
+      document.getElementById("exitModal").classList.remove("show");
+    };
+
+    document.getElementById("confirmExitBtn").onclick = () => {
+      document.getElementById("exitModal").classList.remove("show");
+      document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+      document.getElementById("mapScreen").classList.add("active");
+      this.initMap();
+    };
+
+    document.getElementById("nextLevelBtn").onclick = () => {
+      document.getElementById("winModal").classList.remove("show");
+      this.initMap();
+      this.startLevel(this.selectedLevelNum + 1);
+    };
+
+    document.getElementById("retryBtn").onclick = () => {
+      document.getElementById("loseModal").classList.remove("show");
+      this.startLevel(this.selectedLevelNum);
+    };
+
+    document.getElementById("quitBtn").onclick = () => {
+      document.getElementById("loseModal").classList.remove("show");
+      document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+      document.getElementById("mapScreen").classList.add("active");
+      this.initMap();
+    };
+
+    // Daily Rewards Modal & Claim
+    document.getElementById("mapDailyBtn").onclick = () => {
+      this.checkDailyRewardStatus();
+      document.getElementById("dailyModal").classList.add("show");
+    };
+
+    document.getElementById("closeDailyBtn").onclick = () => {
+      document.getElementById("dailyModal").classList.remove("show");
+    };
+
+    document.getElementById("claimDailyBtn").onclick = () => {
+      const today = this.getTodayDateString();
+      if(this.userData.lastDaily === today) return;
+
+      this.userData.boosters.hammer = (this.userData.boosters.hammer || 0) + 2;
+      this.userData.boosters.row = (this.userData.boosters.row || 0) + 2;
+      this.userData.boosters.col = (this.userData.boosters.col || 0) + 2;
+      this.userData.boosters.super = (this.userData.boosters.super || 0) + 1;
+      this.userData.lastDaily = today;
+
+      StorageEngine.save(this.userData);
+      this.updateCurrencyDisplays();
+      this.checkDailyRewardStatus();
+    };
+
+    document.querySelectorAll(".booster-btn").forEach(btn => {
+      btn.onclick = () => {
+        const bType = btn.dataset.b;
+        if(this.activeBooster === bType) {
+          this.activeBooster = null; btn.classList.remove("active");
+        } else {
+          document.querySelectorAll(".booster-btn").forEach(b => b.classList.remove("active"));
+          this.activeBooster = bType; btn.classList.add("active");
+        }
+      };
+    });
+  }
+}
+
+/* =============================================================================================
+   INITIALIZE GAME ON BOOT
+============================================================================================= */
+window.addEventListener("DOMContentLoaded", () => {
+  window.game = new Game();
+});
+</script>
+</body>
+</html>
